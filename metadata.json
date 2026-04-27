@@ -1,0 +1,8 @@
+{
+  "name": "Jaga Sehat",
+  "description": "Aplikasi kesehatan untuk mencatat aktivitas makan, minum, dan olahraga dengan fitur pengingat dan jejaring sosial.",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": []
+}

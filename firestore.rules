@@ -1,0 +1,113 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- User Validation ---
+    function isValidUser(data) {
+      return data.uid is string && 
+             data.uid == request.auth.uid &&
+             data.displayName is string && 
+             data.displayName.size() > 0 && 
+             data.displayName.size() <= 100 &&
+             (!('weight' in data) || data.weight is number) &&
+             (!('height' in data) || data.height is number) &&
+             (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 2048));
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn() && (
+        // Prevent scraping: must filter by display name or similar if needed, 
+        // but for friends search, we might allow limited list with strict filters.
+        true 
+      );
+      allow create: if isOwner(userId) && isValidUser(incoming()) && incoming().keys().hasAll(['uid', 'displayName']);
+      allow update: if isOwner(userId) && isValidUser(incoming()) && 
+                    incoming().uid == existing().uid &&
+                    incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'dob', 'weight', 'height', 'gender', 'program', 'bmi', 'vo2Max', 'heartRateZone', 'updatedAt']);
+    }
+
+    // --- Activity Validation ---
+    function isValidActivity(data) {
+      return data.userId == request.auth.uid &&
+             data.type in ['meal', 'drink', 'exercise'] &&
+             (!('images' in data) || (data.images is list && data.images.size() <= 3)) &&
+             (!('calories' in data) || data.calories is number) &&
+             data.timestamp is timestamp;
+    }
+
+    match /activities/{activityId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn(); // Social feed
+      allow create: if isSignedIn() && isValidId(activityId) && isValidActivity(incoming());
+      allow update: if isSignedIn() && isValidId(activityId) && (
+        // Owner update (edit content)
+        (isOwner(existing().userId) && 
+         isValidActivity(incoming()) && 
+         incoming().userId == existing().userId &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'details', 'images', 'calories', 'timestamp'])) ||
+        // Public interaction update (increment counters)
+        (incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'commentsCount']))
+      );
+      allow delete: if isOwner(existing().userId);
+    }
+
+    // --- Interaction Validation ---
+    function isValidInteraction(data) {
+      return data.userId == request.auth.uid &&
+             data.type in ['like', 'comment'] &&
+             isValidId(data.activityId) &&
+             (!('content' in data) || (data.content is string && data.content.size() <= 1000));
+    }
+
+    match /activities/{activityId}/interactions/{interactionId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(interactionId) && 
+                    isValidInteraction(incoming()) && 
+                    incoming().activityId == activityId &&
+                    exists(/databases/$(database)/documents/activities/$(activityId));
+      allow update: if isOwner(existing().userId) && 
+                    isValidInteraction(incoming()) && 
+                    incoming().diff(existing()).affectedKeys().hasOnly(['content']);
+      allow delete: if isOwner(existing().userId);
+    }
+
+    // --- Friendship Validation ---
+    match /friendships/{friendshipId} {
+      allow read: if isSignedIn() && (isOwner(resource.data.followerId) || isOwner(resource.data.followingId));
+      allow create: if isSignedIn() && 
+                    isOwner(incoming().followerId) && 
+                    isValidId(incoming().followingId) &&
+                    exists(/databases/$(database)/documents/users/$(incoming().followingId));
+      allow update: if isOwner(existing().followingId) && 
+                    incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isOwner(existing().followerId) || isOwner(existing().followingId);
+    }
+  }
+}

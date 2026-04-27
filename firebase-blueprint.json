@@ -1,0 +1,86 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "Informasi profil pengguna dan data kesehatan",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "dob": { "type": "string", "format": "date" },
+        "weight": { "type": "number" },
+        "height": { "type": "number" },
+        "gender": { "type": "string", "enum": ["Laki-laki", "Perempuan"] },
+        "program": { "type": "string", "enum": ["Penurunan Berat Badan", "Pembentukan Otot", "Lainnya"] },
+        "bmi": { "type": "number" },
+        "vo2Max": { "type": "number" },
+        "heartRateZone": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName"]
+    },
+    "Activity": {
+      "title": "Aktivitas",
+      "description": "Catatan makan, minum, atau olahraga",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "type": { "type": "string", "enum": ["meal", "drink", "exercise"] },
+        "name": { "type": "string" },
+        "images": { "type": "array", "items": { "type": "string" } },
+        "calories": { "type": "number" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "details": { "type": "string" },
+        "likesCount": { "type": "number" },
+        "commentsCount": { "type": "number" }
+      },
+      "required": ["userId", "type", "timestamp"]
+    },
+    "Interaction": {
+      "title": "Interaksi",
+      "description": "Suka atau komentar pada aktivitas",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "activityId": { "type": "string" },
+        "userId": { "type": "string" },
+        "type": { "type": "string", "enum": ["like", "comment"] },
+        "content": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["activityId", "userId", "type"]
+    },
+    "Friendship": {
+      "title": "Pertemanan",
+      "description": "Hubungan antar pengguna",
+      "type": "object",
+      "properties": {
+        "followerId": { "type": "string" },
+        "followingId": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "accepted"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["followerId", "followingId"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Data profil pengguna"
+    },
+    "/activities/{activityId}": {
+      "schema": "Activity",
+      "description": "Daftar aktivitas publik"
+    },
+    "/activities/{activityId}/interactions/{interactionId}": {
+      "schema": "Interaction",
+      "description": "Suka dan komentar pada aktivitas tertentu"
+    },
+    "/friendships/{friendshipId}": {
+      "schema": "Friendship",
+      "description": "Data pertemanan"
+    }
+  }
+}
